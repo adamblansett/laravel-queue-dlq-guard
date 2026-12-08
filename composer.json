@@ -52,5 +52,9 @@
     "test": "vendor/bin/phpunit"
   },
   "minimum-stability": "stable",
-  "prefer-stable": true
+  "prefer-stable": true,
+  "support": {
+    "issues": "https://github.com/adamblansett/laravel-queue-dlq-guard/issues",
+    "source": "https://github.com/adamblansett/laravel-queue-dlq-guard"
+  }
 }
