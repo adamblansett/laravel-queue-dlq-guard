@@ -1,0 +1,56 @@
+{
+  "name": "adamblansett/laravel-queue-dlq-guard",
+  "description": "Dead-letter queue (DLQ) inspection, poison-message quarantine, rate-limited safe replay, and failure-spike alerting for Laravel queues.",
+  "keywords": [
+    "laravel",
+    "queue",
+    "dlq",
+    "dead-letter-queue",
+    "failed-jobs",
+    "poison-message",
+    "replay"
+  ],
+  "homepage": "https://github.com/adamblansett/laravel-queue-dlq-guard",
+  "license": "MIT",
+  "type": "library",
+  "authors": [
+    {
+      "name": "Adam Blansett",
+      "homepage": "https://github.com/adamblansett"
+    }
+  ],
+  "require": {
+    "php": "^8.2",
+    "illuminate/console": "^11.0|^12.0",
+    "illuminate/database": "^11.0|^12.0",
+    "illuminate/events": "^11.0|^12.0",
+    "illuminate/queue": "^11.0|^12.0",
+    "illuminate/support": "^11.0|^12.0"
+  },
+  "require-dev": {
+    "orchestra/testbench": "^9.0|^10.0",
+    "phpunit/phpunit": "^11.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "AdamBlansett\\QueueDlqGuard\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "AdamBlansett\\QueueDlqGuard\\Tests\\": "tests/"
+    }
+  },
+  "extra": {
+    "laravel": {
+      "providers": [
+        "AdamBlansett\\QueueDlqGuard\\QueueDlqGuardServiceProvider"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "vendor/bin/phpunit"
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
