@@ -119,4 +119,140 @@ final class ArtisanCommandsTest extends TestCase
 
         $this->assertSame(2, $this->app->make(DlqRepository::class)->count());
     }
+
+    public function test_quarantine_command_renders_table_of_poison_jobs(): void
+    {
+        $this->insertFailedJob(
+            jobClass: 'App\\Jobs\\ImportOrders',
+            exception: 'Illuminate\\Database\\Eloquent\\ModelNotFoundException: Order 12 not found',
+            queue: 'imports',
+            uuid: 'poison-uuid-1',
+        );
+        $this->insertFailedJob(
+            jobClass: 'App\\Jobs\\SendEmail',
+            exception: 'RuntimeException: Connection refused',
+            queue: 'emails',
+            uuid: 'transient-uuid-1',
+        );
+
+        $exitCode = Artisan::call('queue:dlq:quarantine');
+        $this->assertSame(0, $exitCode);
+
+        $output = Artisan::output();
+        $this->assertStringContainsString('Quarantined Poison Jobs: 1 job(s).', $output);
+        $this->assertStringContainsString('poison-uuid-1', $output);
+        $this->assertStringContainsString('imports', $output);
+        $this->assertStringContainsString('App\\Jobs\\ImportOrders', $output);
+        $this->assertStringContainsString('HIGH', $output);
+        $this->assertStringNotContainsString('App\\Jobs\\SendEmail', $output);
+    }
+
+    public function test_quarantine_command_handles_empty_state_and_queue_filter(): void
+    {
+        $this->insertFailedJob(
+            jobClass: 'App\\Jobs\\SendEmail',
+            exception: 'RuntimeException: Connection refused',
+            queue: 'emails',
+        );
+
+        $this->artisan('queue:dlq:quarantine', ['--queue' => 'payments'])
+            ->expectsOutputToContain('Quarantined Poison Jobs: 0 job(s).')
+            ->expectsOutputToContain('No quarantined poison jobs matched the current filter.')
+            ->assertExitCode(0);
+    }
+
+    public function test_quarantine_command_exports_json_file(): void
+    {
+        $this->insertFailedJob(
+            jobClass: 'App\\Jobs\\ChargeInvoice',
+            exception: 'InvalidArgumentException: Missing customer ID',
+            queue: 'payments',
+            uuid: 'json-poison-1',
+        );
+        $this->insertFailedJob(
+            jobClass: 'App\\Jobs\\SendReceipt',
+            exception: 'RuntimeException: Gateway 502',
+            queue: 'payments',
+            uuid: 'json-transient-1',
+        );
+
+        $exportPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dlq_quarantine_' . bin2hex(random_bytes(6)) . '.json';
+
+        try {
+            $exitCode = Artisan::call('queue:dlq:quarantine', [
+                '--queue' => 'payments',
+                '--export' => $exportPath,
+                '--format' => 'json',
+            ]);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertFileExists($exportPath);
+
+            $decoded = json_decode((string) file_get_contents($exportPath), true);
+            $this->assertIsArray($decoded);
+            $this->assertCount(1, $decoded);
+            $this->assertSame('json-poison-1', $decoded[0]['uuid']);
+            $this->assertSame('payments', $decoded[0]['queue']);
+            $this->assertSame('App\\Jobs\\ChargeInvoice', $decoded[0]['job_class']);
+            $this->assertSame('InvalidArgumentException', $decoded[0]['exception_class']);
+            $this->assertSame('high', $decoded[0]['risk_level']);
+            $this->assertNotEmpty($decoded[0]['signature_hash']);
+            $this->assertContains('deterministic_exception:InvalidArgumentException', $decoded[0]['reasons']);
+        } finally {
+            @unlink($exportPath);
+        }
+    }
+
+    public function test_quarantine_command_exports_csv_file(): void
+    {
+        $this->insertFailedJob(
+            jobClass: 'App\\Jobs\\ImportCatalog',
+            exception: 'JsonException: Syntax error',
+            queue: 'imports',
+            uuid: 'csv-poison-1',
+        );
+
+        $exportPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dlq_quarantine_' . bin2hex(random_bytes(6)) . '.csv';
+
+        try {
+            $exitCode = Artisan::call('queue:dlq:quarantine', [
+                '--export' => $exportPath,
+                '--format' => 'csv',
+            ]);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertFileExists($exportPath);
+
+            $handle = fopen($exportPath, 'rb');
+            $this->assertNotFalse($handle);
+
+            try {
+                $header = fgetcsv($handle, 0, ',', '"', '\\');
+                $row = fgetcsv($handle, 0, ',', '"', '\\');
+                $eof = fgetcsv($handle, 0, ',', '"', '\\');
+            } finally {
+                fclose($handle);
+            }
+
+            $this->assertSame(
+                ['id', 'uuid', 'connection', 'queue', 'job_class', 'exception_class', 'signature_hash', 'risk_level', 'reasons', 'failed_at', 'exception_message'],
+                $header,
+            );
+            $this->assertIsArray($row);
+            $this->assertSame('csv-poison-1', $row[1]);
+            $this->assertSame('imports', $row[3]);
+            $this->assertSame('App\\Jobs\\ImportCatalog', $row[4]);
+            $this->assertSame('JsonException', $row[5]);
+            $this->assertFalse($eof);
+        } finally {
+            @unlink($exportPath);
+        }
+    }
+
+    public function test_quarantine_command_rejects_unsupported_export_format(): void
+    {
+        $this->artisan('queue:dlq:quarantine', ['--format' => 'xml'])
+            ->expectsOutputToContain('Unsupported export format "xml".')
+            ->assertExitCode(1);
+    }
 }

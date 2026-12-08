@@ -6,8 +6,11 @@ namespace AdamBlansett\QueueDlqGuard;
 
 use AdamBlansett\QueueDlqGuard\Console\Commands\InspectDlqCommand;
 use AdamBlansett\QueueDlqGuard\Console\Commands\PruneSafeDlqCommand;
+use AdamBlansett\QueueDlqGuard\Console\Commands\QuarantineDlqCommand;
 use AdamBlansett\QueueDlqGuard\Console\Commands\ReplayDlqCommand;
+use AdamBlansett\QueueDlqGuard\Services\DlqHealthEvaluator;
 use AdamBlansett\QueueDlqGuard\Services\DlqInspector;
+use AdamBlansett\QueueDlqGuard\Services\DlqMetricsExporter;
 use AdamBlansett\QueueDlqGuard\Services\DlqRepository;
 use AdamBlansett\QueueDlqGuard\Services\PoisonJobClassifier;
 use AdamBlansett\QueueDlqGuard\Services\SafePruner;
@@ -78,6 +81,24 @@ final class QueueDlqGuardServiceProvider extends ServiceProvider
                 repository: $app->make(DlqRepository::class),
             );
         });
+
+        $this->app->singleton(DlqHealthEvaluator::class, function ($app): DlqHealthEvaluator {
+            /** @var array<string, mixed> $cfg */
+            $cfg = $app['config']->get('queue-dlq-guard', []);
+            /** @var array{total_failed?: int, signature_count?: int, poison_count?: int} $thresholds */
+            $thresholds = is_array($cfg['alert_thresholds'] ?? null) ? $cfg['alert_thresholds'] : [];
+
+            return new DlqHealthEvaluator(
+                inspector: $app->make(DlqInspector::class),
+                thresholds: $thresholds,
+            );
+        });
+
+        $this->app->singleton(DlqMetricsExporter::class, function ($app): DlqMetricsExporter {
+            return new DlqMetricsExporter(
+                inspector: $app->make(DlqInspector::class),
+            );
+        });
     }
 
     public function boot(): void
@@ -89,6 +110,7 @@ final class QueueDlqGuardServiceProvider extends ServiceProvider
 
             $this->commands([
                 InspectDlqCommand::class,
+                QuarantineDlqCommand::class,
                 ReplayDlqCommand::class,
                 PruneSafeDlqCommand::class,
             ]);
