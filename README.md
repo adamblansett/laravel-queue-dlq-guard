@@ -2,6 +2,9 @@
 
 Dead-letter queue (DLQ) inspection, poison-message quarantine, rate-limited safe replay, and failure-spike alerting for Laravel 11 & 12 queues (`database`, `redis`, `sqs`).
 
+> **Important Queue Replay Disclaimer (Prevent Duplicate Side Effects):**
+> `laravel-queue-dlq-guard` is an open-source DLQ inspection and replay aid provided **"as is"**, without warranty of any kind, under the MIT License. Verify quarantine filters, idempotency guarantees, and DLQ replay rate limits in staging before replaying jobs to avoid duplicate side effects or unintended load.
+
 ---
 
 ## 60-Second Quickstart
